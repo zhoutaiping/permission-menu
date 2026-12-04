@@ -43,6 +43,17 @@
             >查看</el-checkbox>
           </template>
         </el-table-column>
+        <el-table-column label="数据权限" width="100" align="center">
+          <template slot-scope="{ row }">
+            <el-checkbox
+              v-if="isDataPermVisible(row._node)"
+              :value="isDataPermChecked(row._node)"
+              :disabled="!isViewChecked(row._node)"
+              @change="(val) => onOptionPermChange(row._node, val)"
+            ></el-checkbox>
+            <span v-else class="empty-btn">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作权限" min-width="300">
           <template slot-scope="{ row }">
             <span v-if="!row.buttons.length" class="empty-btn">—</span>
@@ -67,7 +78,7 @@
 </template>
 
 <script>
-import { findById, findTopLevel, findPosition, isFullyChecked, syncAncestors, enforceLocked } from '../utils/menu';
+import { findById, findTopLevel, findPosition, isFullyChecked, syncAncestors, enforceLocked, isMenu } from '../utils/menu';
 
 export default {
   name: 'PermissionDetail',
@@ -135,6 +146,35 @@ export default {
     renderKey(item) {
       return item._renderKey != null ? item._renderKey : String(item.id);
     },
+    /** 数据权限复选框是否显示：permFlag=1 就显示（兼容数字/字符串/缺失） */
+    isDataPermVisible(node) {
+      return Number(node && node.permFlag) === 1;
+    },
+    /** 查看是否已勾选（isOn=2）：决定数据权限复选框是否可用 */
+    isViewChecked(node) {
+      return Number(node && node.isOn) === 2;
+    },
+    /** 数据权限是否勾选：optionPerm=1 才勾选（兼容数字/字符串/缺失） */
+    isDataPermChecked(node) {
+      return Number(node && node.optionPerm) === 1;
+    },
+    /** 数据权限勾选变化：统一写回 1/0（新增/编辑角色时传给接口） */
+    onOptionPermChange(node, checked) {
+      if (!node) return;
+      // 用 $set：兼容节点原本没有 optionPerm 字段的情况（Vue2 无法检测新增普通属性）
+      this.$set(node, 'optionPerm', checked ? 1 : 0);
+    },
+    /**
+     * 取消查看时把 optionPerm 恢复为初始值（首次记录，兼容字段缺失）；
+     * 后续再次勾选查看时从该默认值重新开始。
+     */
+    resetOptionPerm(node) {
+      if (!node) return;
+      if (node._defaultOptionPerm === undefined) {
+        node._defaultOptionPerm = node.optionPerm != null ? Number(node.optionPerm) === 1 ? 1 : 0 : 0;
+      }
+      this.$set(node, 'optionPerm', node._defaultOptionPerm);
+    },
     buildRows() {
       const rows = [];
       if (this.activeId == 'all') {
@@ -150,7 +190,7 @@ export default {
 
       if (node.level == 1) {
         this.collectLevel1(node, rows);
-      } else if (node.meanType == 'menu') {
+      } else if (isMenu(node)) {
         // 从选中节点开始递归，depth 为它在树中的实际深度
         this.collectMenuNode(
           node,
@@ -165,10 +205,10 @@ export default {
 
     /** 收集一级菜单下所有权限行 */
     collectLevel1(l1, rows) {
-      const l2Menus = (l1.childs || []).filter((c) => c.meanType === 'menu');
+      const l2Menus = (l1.childs || []).filter((c) => isMenu(c));
       if (!l2Menus.length) {
         // 叶子一级菜单（无下级页面，自身即菜单功能）：展示自身行，可勾选查看/操作
-        const buttons = (l1.childs || []).filter((c) => c.meanType !== 'menu');
+        const buttons = (l1.childs || []).filter((c) => !isMenu(c));
         rows.push({
           level1: l1.name,
           level2: l1.name,
@@ -187,8 +227,8 @@ export default {
      * 递归收集菜单节点为表格行
      */
     collectMenuNode(node, level1Name, level2Name, depth, rows) {
-      const buttons = (node.childs || []).filter((c) => c.meanType !== 'menu');
-      const subMenus = (node.childs || []).filter((c) => c.meanType == 'menu');
+      const buttons = (node.childs || []).filter((c) => !isMenu(c));
+      const subMenus = (node.childs || []).filter((c) => isMenu(c));
 
       const level2 = depth == 1 ? node.name : level2Name;
       const level3 = depth >= 2 ? node.name : '-';
@@ -233,7 +273,7 @@ export default {
       if (this.isLocked(node)) {
         // 锁定节点：查看强制保持勾选，按钮仍可跟随全选
         (node.childs || []).forEach((c) => {
-          if (c.meanType !== 'menu') c.isOn = v;
+          if (!isMenu(c)) c.isOn = v;
         });
         node.isOn = 2;
         this.syncAll();
@@ -241,8 +281,12 @@ export default {
       }
       node.isOn = v;
       (node.childs || []).forEach((c) => {
-        if (c.meanType !== 'menu') c.isOn = v;
+        if (!isMenu(c)) c.isOn = v;
       });
+      // 全选关闭（查看被取消）时，数据权限恢复为初始值
+      if (v !== 2) {
+        this.resetOptionPerm(node);
+      }
       this.syncAll();
     },
 
@@ -257,7 +301,7 @@ export default {
         node.isOn = 2; // 锁定节点查看不可取消
         return;
       }
-      const buttons = (node.childs || []).filter((c) => c.meanType !== 'menu');
+      const buttons = (node.childs || []).filter((c) => !isMenu(c));
       if (val !== 2 && buttons.some((b) => b.isOn == 2)) {
         // v-model 已把 isOn 置为 1，这里强制恢复，实现"查看无法取消"
         node.isOn = 2;
@@ -265,6 +309,10 @@ export default {
         return;
       }
       node.isOn = val;
+      // 取消查看（isOn != 2）时，数据权限恢复为初始值
+      if (val !== 2) {
+        this.resetOptionPerm(node);
+      }
       this.syncAll();
     },
 
@@ -276,7 +324,7 @@ export default {
      */
     onButtonChange(node) {
       if (!node) return;
-      const buttons = (node.childs || []).filter((c) => c.meanType !== 'menu');
+      const buttons = (node.childs || []).filter((c) => !isMenu(c));
       if (!buttons.length) return;
       if (buttons.some((b) => b.isOn == 2)) {
         node.isOn = 2;

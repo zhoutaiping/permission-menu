@@ -93,7 +93,7 @@ function containsId(node, id) {
  */
 export function isFullyChecked(node) {
   if (!node) return false;
-  const buttons = (node.childs || []).filter((c) => c.meanType !== 'menu');
+  const buttons = (node.childs || []).filter((c) => !isMenu(c));
   if (!buttons.length) return node.isOn == 2;
   return node.isOn == 2 && buttons.every((b) => b.isOn == 2);
 }
@@ -110,9 +110,9 @@ export function isFullyChecked(node) {
 export function syncLevel2(menu, isLocked) {
   (menu || []).forEach((l1) => {
     (l1.childs || []).forEach((l2) => {
-      if (l2.meanType !== 'menu') return;
+      if (!isMenu(l2)) return;
       if (isLocked && isLocked(l2)) return;
-      const subMenus = (l2.childs || []).filter((c) => c.meanType == 'menu');
+      const subMenus = (l2.childs || []).filter(isMenu);
       if (!subMenus.length) return;
       const anyChecked = subMenus.some((sm) => sm.isOn == 2);
       l2.isOn = anyChecked ? 2 : 1;
@@ -131,7 +131,7 @@ export function syncLevel2(menu, isLocked) {
 export function syncTopLevel(menu, isLocked) {
   (menu || []).forEach((l1) => {
     if (isLocked && isLocked(l1)) return;
-    const subMenus = (l1.childs || []).filter((c) => c.meanType == 'menu');
+    const subMenus = (l1.childs || []).filter(isMenu);
     if (!subMenus.length) return;
     const anyChecked = subMenus.some((sm) => sm.isOn == 2);
     l1.isOn = anyChecked ? 2 : 1;
@@ -166,12 +166,16 @@ export function enforceLocked(menu, codes) {
 
 /** 判断节点是否为按钮权限（meanType 为 button 或缺失 meanType） */
 export function isButton(item) {
-  return item.meanType == 'button' || !item.meanType;
+  return item && (item.meanType == 'button' || !item.meanType);
 }
 
-/** 判断节点是否为菜单（meanType 为 menu） */
+/**
+ * 判断节点是否为菜单容器。
+ * 老接口用 'menu' 表示菜单节点；新接口把分组节点标为 'directory'、
+ * 具体页面标为 'menu'。两者都应作为可展开的菜单参与渲染和联动。
+ */
 export function isMenu(item) {
-  return item.meanType == 'menu';
+  return !!item && (item.meanType == 'menu' || item.meanType == 'directory');
 }
 
 /**
@@ -189,7 +193,7 @@ function _find(nodes, id, l1, l2, depth) {
     }
   }
   for (const n of nodes) {
-    const menus = (n.childs || []).filter((c) => c.meanType == 'menu');
+    const menus = (n.childs || []).filter(isMenu);
     if (!menus.length) continue;
     const nl1 = depth == 0 ? n.name : l1;
     const nl2 = depth == 1 ? n.name : l2;

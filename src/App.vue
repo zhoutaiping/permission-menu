@@ -29,6 +29,7 @@
 
 <script>
 import menuData from './data/menu';
+import applyDataPermMock from './data/mock';
 import { ensureUniqueIds, enforceLocked } from './utils/menu';
 import SidebarMenu from './components/SidebarMenu.vue';
 import PermissionDetail from './components/PermissionDetail.vue';
@@ -39,10 +40,10 @@ export default {
   data() {
     return {
       // 预处理：为重复 id 节点生成全局唯一的 _renderKey/_renderIndex，原始 id 保留不动
-      menu: ensureUniqueIds(menuData),
+      menu: applyDataPermMock(ensureUniqueIds(menuData)),
       activeId: 'all',
       // 默认选中且不可取消的权限 code（通过 props 传给 PermissionDetail）
-      lockedCodes: ['RAA2', 'RAA1/A1'],
+      lockedCodes:[] // ['RAA2', 'RAA1/A1'],
     };
   },
   methods: {
@@ -53,16 +54,26 @@ export default {
     handleSave() {
       enforceLocked(this.menu, this.lockedCodes);
       const cloneTree = (nodes) =>
-        nodes.map((n) => ({
-          id: n.id,
-          parentId: n.parentId,
-          name: n.name,
-          code: n.code,
-          type: n.meanType,
-          level: n.level,
-          isOn: n.isOn,
-          childs: n.childs && n.childs.length ? cloneTree(n.childs) : [],
-        }));
+        nodes.map((n) => {
+          const item = {
+            id: n.id,
+            parentId: n.parentId,
+            name: n.name,
+            code: n.code,
+            type: n.meanType,
+            level: n.level,
+            isOn: n.isOn,
+            childs: n.childs && n.childs.length ? cloneTree(n.childs) : [],
+          };
+          // 数据权限字段：仅当接口返回过该字段时才携带（做好兼容，不传 undefined）
+          if (n.permFlag !== undefined && n.permFlag !== null) {
+            item.permFlag = n.permFlag;
+          }
+          if (n.optionPerm !== undefined && n.optionPerm !== null) {
+            item.optionPerm = n.optionPerm;
+          }
+          return item;
+        });
       const result = cloneTree(this.menu);
       console.log('保存的权限数据（完整树形，含选中状态，未扁平化）：', result);
     },

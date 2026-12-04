@@ -39,6 +39,8 @@
 </template>
 
 <script>
+import { isMenu } from '../utils/menu';
+
 export default {
   name: 'MenuTree',
   props: {
@@ -59,11 +61,11 @@ export default {
     visibleItems() {
       return this.items.filter((it) => {
         if (it.id === undefined || it.id === null || it.id === '') return false;
-        if (it.meanType == 'menu') return true;
+        if (isMenu(it)) return true;
         // 一级且没有子菜单的叶子（帮助中心等）也作为可点功能项显示
         return (
           it.level == 1 &&
-          !(it.childs || []).some((c) => c.meanType == 'menu')
+          !(it.childs || []).some(isMenu)
         );
       });
     },
@@ -79,7 +81,7 @@ export default {
     },
     // 判断某节点 childs 里是否还有 menu 子节点（决定是否可展开）
     hasMenuChild(item) {
-      return (item.childs || []).some((c) => c.meanType == 'menu');
+      return (item.childs || []).some(isMenu);
     },
     /**
      * 判断 item 是否为激活项（activeId）的直接父级菜单。
