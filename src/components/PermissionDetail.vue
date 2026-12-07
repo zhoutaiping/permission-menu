@@ -10,8 +10,8 @@
     </div>
 
     <!-- 权限矩阵表格 -->
-    <div class="table-wrapper" v-if="rows.length">
-      <el-table :data="rows" border stripe style="width: 100%" height="100%">
+    <div class="table-wrapper" v-if="rows.length" ref="tableWrapper">
+      <el-table :data="rows" border stripe style="width: 100%" :height="tableHeight">
         <el-table-column prop="level1" label="一级菜单" width="160" />
         <el-table-column prop="level2" label="二级菜单" width="180" />
         <el-table-column prop="level3" label="三级菜单" width="180" />
@@ -97,12 +97,29 @@ export default {
       default: () => [],
     },
   },
+  data() {
+    return {
+      // 表格高度用像素值计算，不依赖父级的百分比高度链（迁移到不同页面结构时更稳）
+      tableHeight: 0,
+    };
+  },
   created() {
     // 初始化：先强制锁定节点选中，再聚合祖先链路（跳过锁定节点，避免被覆盖）
     enforceLocked(this.menu, this.resolvedLockedCodes);
     this.syncAll();
   },
+  mounted() {
+    this.$nextTick(this.updateTableHeight);
+    window.addEventListener('resize', this.updateTableHeight);
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.updateTableHeight);
+  },
   watch: {
+    // 切换左侧菜单导致表格重新渲染后，重新计算可用高度
+    rows() {
+      this.$nextTick(this.updateTableHeight);
+    },
     // props 传入的 lockedCodes 变化时，重新强制锁定并联动
     lockedCodes() {
       enforceLocked(this.menu, this.resolvedLockedCodes);
@@ -145,6 +162,25 @@ export default {
     // 渲染 key（用于 v-for :key，全局唯一；兼容未预处理的旧数据）
     renderKey(item) {
       return item._renderKey != null ? item._renderKey : String(item.id);
+    },
+    /**
+     * 计算表格可用高度：
+     * - 父级高度链完整时，取 .table-wrapper 的实际高度；
+     * - 父级高度链断裂（wrapper 被内容撑开）时，按视口剩余高度兜底；
+     * 这样 el-table 始终有明确像素高度，超出行数时自身出现滚动条。
+     */
+    updateTableHeight() {
+      const wrap = this.$refs.tableWrapper;
+      if (!wrap) return;
+      const viewportAvailable = Math.max(
+        160,
+        Math.floor(window.innerHeight - wrap.getBoundingClientRect().top - 16)
+      );
+      const wrapperHeight = wrap.clientHeight;
+      this.tableHeight =
+        wrapperHeight > 0 && wrapperHeight < viewportAvailable
+          ? wrapperHeight
+          : viewportAvailable;
     },
     /** 数据权限复选框是否显示：permFlag=1 就显示（兼容数字/字符串/缺失） */
     isDataPermVisible(node) {
@@ -350,6 +386,7 @@ export default {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
