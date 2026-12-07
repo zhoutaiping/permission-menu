@@ -171,11 +171,15 @@ export function isButton(item) {
 
 /**
  * 判断节点是否为菜单容器。
- * 老接口用 'menu' 表示菜单节点；新接口把分组节点标为 'directory'、
- * 具体页面标为 'menu'。两者都应作为可展开的菜单参与渲染和联动。
+ * 接口中 menu / directory / tab 均属于菜单类型：
+ * - menu：具体页面/菜单
+ * - directory：分组目录
+ * - tab：标签页容器（子节点为页面或按钮）
+ * 三者都应作为可展开的菜单参与渲染和联动，而不是按钮。
  */
+const MENU_TYPES = ['menu', 'directory', 'tab'];
 export function isMenu(item) {
-  return !!item && (item.meanType == 'menu' || item.meanType == 'directory');
+  return !!item && MENU_TYPES.indexOf(item.meanType) !== -1;
 }
 
 /**
